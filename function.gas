@@ -1,0 +1,65 @@
+function updateMoexQuotes() {
+  var sheet = SpreadsheetApp.openById(sheet_id);
+
+  // АКЦИИ.
+  // Должен быть лист с именем "stocks".
+  var stocksSheet = sheet.getSheetByName("stocks");
+  var stocks = fetchMarketdata("https://iss.moex.com/iss/engines/stock/markets/shares/boards/TQBR/securities.csv");
+  stocks = arrayToStr(stocks)
+  stocksSheet.clear();
+  stocksSheet.getRange(1, 1, stocks.length, stocks[0].length).setValues(stocks);
+}
+
+
+// Получение только части ответа с секции Marketdata.
+function fetchMarketdata(url) {
+  var options = {
+    headers: { "User-Agent": "Mozilla/5.0" },
+    muteHttpExceptions: true
+  };
+  var response = UrlFetchApp.fetch(url, options);
+  var content = response.getContentText("UTF-8");
+
+  // Разбиваем на строки.
+  var lines = content.split("\n");
+
+  var inSection = false;
+  var section = [];
+
+  for (var i = 0; i < lines.length; i++) {
+    var line = lines[i].trim();
+
+    if (line === "marketdata") {
+      // Начало секции.
+      inSection = true;
+      continue;
+    }
+    if (inSection && (line === "securities" || line === "dataversion")) {
+      // Следующая секция → выход.
+      break;
+    }
+    if (inSection) {
+      section.push(line.split(";"));
+    }
+  }
+
+  // CSV в массив.
+  var csv = section.filter(function(row) {
+    return row.length > 1 && row[0] !== "columns" && row[0] !== "index";
+  });
+
+  return csv;
+}
+
+
+// Преобразование в числах точки в запятую (для локалей, где запись десятичного числа ##,##).
+function arrayToStr(data) {
+  return data.map(function(row) {
+    return row.map(function(cell) {
+      if (typeof cell === "string" && cell.match(/^\d+\.\d+$/)) {
+        return cell.replace(".", ",");
+      }
+      return cell;
+    });
+  });
+}
